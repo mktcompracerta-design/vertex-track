@@ -43,7 +43,7 @@ s = rep(s, "(O[t.attribution]||\"—\")+\"</span>\"",
         "(\"google\"===t.traffic?\"Google · \":\"\")+(O[t.attribution]||\"—\")+\"</span>\"+(\"google\"===t.traffic&&t.g_sent_at?'<span class=\"chip approved\">Google ✓</span>':\"\")", name='orders')
 # expõe utilitários para o módulo do Google
 s = rep(s, 'n.token?et():p()}()</script>',
-        'window.__vt={u:u,b:b,n:n,_:_,g:g,d:d,c:c,s:s,i:i,r:r,M:M,K:K},n.token?et():p()}()</script><script>' + open('/home/claude/build/new/vtg.js', encoding='utf-8').read() + '</script>', name='expose')
+        'window.__vtp={u:u,b:b,n:n,_:_,g:g,d:d,c:c,s:s,i:i,r:r,M:M,K:K},n.token?et():p()}()</script><script>' + open('/home/claude/build/new/vtg.js', encoding='utf-8').read() + '</script>', name='expose')
 
 open(os.path.join(OUT, 'app.html'), 'w', encoding='utf-8').write(s)
 raw = s.encode('utf-8')

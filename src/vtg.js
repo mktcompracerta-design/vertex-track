@@ -1,7 +1,7 @@
 /* Vertex Track · Google Ads (painel) */
 (function () {
   'use strict';
-  var V = window.__vt;
+  var V = window.__vtp;
   if (!V) return;
   var $ = function (q) { return document.querySelector(q); };
   var $$ = function (q) { return Array.prototype.slice.call(document.querySelectorAll(q)); };
