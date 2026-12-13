@@ -1,0 +1,12 @@
+{
+  "crons": [{ "path": "/api/cron", "schedule": "17 6 * * *" }],
+  "headers": [
+    { "source": "/t.js", "headers": [
+      { "key": "Cache-Control", "value": "public, max-age=300" },
+      { "key": "Access-Control-Allow-Origin", "value": "*" }
+    ]},
+    { "source": "/app.bin", "headers": [
+      { "key": "Cache-Control", "value": "no-cache" }
+    ]}
+  ]
+}
