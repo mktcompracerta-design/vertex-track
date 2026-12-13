@@ -33,6 +33,10 @@
     var rev = Number(t.revenue || 0), sp = Number(t.spend || 0), net = rev * (1 - fee), profit = net - sp;
     return { net: net, profit: profit, roas: sp > 0 ? net / sp : null, cpa: t.sales && sp ? sp / t.sales : null };
   }
+  function leadKinds(o) {
+    var k = Object.keys(o || {});
+    return k.length ? k.map(function (x) { return x + ' ' + int(o[x]); }).join(' · ') : '';
+  }
   function cls(r) { return r == null ? '' : r >= 2 ? 'pos' : r >= 1 ? 'wrn' : 'neg'; }
   function label(level, key) {
     if (level === 'device') return DEV[key] || key;
@@ -55,7 +59,7 @@
       '<button class="btn" id="gRef"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg>Atualizar</button></div>' +
       '<div class="filters"><div class="field"><label for="gSearch">Nome</label><input id="gSearch" placeholder="Filtrar por nome"></div>' +
       '<div class="field"><label for="gPer">Período</label><select id="gPer">' + per + '</select></div>' +
-      '<div class="field"><label for="gSort">Ordenar por</label><select id="gSort"><option value="spend">Gastos</option><option value="revenue">Faturamento</option><option value="sales">Vendas</option><option value="profit">Lucro</option><option value="roas">ROAS</option></select></div></div></div>' +
+      '<div class="field"><label for="gSort">Ordenar por</label><select id="gSort"><option value="spend">Gastos</option><option value="revenue">Faturamento</option><option value="leads">Leads</option><option value="sales">Vendas</option><option value="profit">Lucro</option><option value="roas">ROAS</option></select></div></div></div>' +
       '<div class="dash" id="gK" style="margin-top:0;margin-bottom:12px"></div>' +
       '<div class="only-d"><div class="tbl-w"><table class="tbl" id="gTable"></table></div></div><div class="mcards only-m" id="gList"></div>';
     $$('#gTabs button').forEach(function (b) {
@@ -88,7 +92,7 @@
     $('#gSub').textContent = 'Carregando…';
     var req = /^(keyword|device|network)$/.test(lv)
       ? V.u('gdim', { dim: lv, from: p.from, to: p.to }).then(function (r) {
-        return (r.rows || []).map(function (x) { return { id: x.key, name: label(lv, x.key), sales: x.sales, revenue: x.revenue, pending: x.pending, views: x.views, checkouts: x.ics, spend: 0, clicks: 0, dim: 1 }; });
+        return (r.rows || []).map(function (x) { return { id: x.key, name: label(lv, x.key), sales: x.sales, revenue: x.revenue, pending: x.pending, views: x.views, checkouts: x.ics, leads: x.leads, spend: 0, clicks: 0, dim: 1 }; });
       })
       : V.u('breakdown', { ch: 'google', level: lv, from: p.from, to: p.to }).then(function (r) { return r.rows || []; });
     req.then(function (rows) { if (lv === st.level) { st.rows = rows; render(); } })
@@ -114,6 +118,8 @@
       V.M('Lucro', money(profit), { cls: profit < 0 ? 'neg' : profit > 0 ? 'pos' : '', bad: profit < 0, tip: 'Faturamento líquido − gastos do Google − impostos − custo dos produtos' }) +
       V.M('CPA', k.cpa ? money(k.cpa) : 'N/A', { s: 'custo por venda' }) +
       V.M('Pendentes', money(g.pending_value), { s: int(g.pending) + ' Pix/boletos gerados', cls: 'wrn' }) +
+      V.M('Leads', int(g.leads), { s: leadKinds(g.lead_kinds) || 'cliques no WhatsApp, ligação e formulário', tip: 'Pessoas que vieram de um anúncio do Google e clicaram no WhatsApp, na ligação ou enviaram um formulário no site' }) +
+      V.M('Custo por lead', g.leads && g.spend ? money(g.spend / g.leads) : 'N/A', { s: g.clicks ? num(100 * (g.leads || 0) / g.clicks, 1) + '% dos cliques viraram lead' : 'gasto ÷ leads' }) +
       V.M('Visitas do Google', int(g.views), { s: int(g.ics) + ' checkouts iniciados' }) +
       V.M('Vendas enviadas ao Google', int(g.uploaded), { s: up, tip: 'Vendas aprovadas importadas como conversão no Google Ads pelo script' });
   }
@@ -131,32 +137,32 @@
       (st.sum && st.sum.last_sync ? ' · gastos atualizados ' + ago(st.sum.last_sync) : '');
     var empty = '<div class="empty">Nenhum resultado no período.<br><span class="muted">' +
       (dim ? 'Esses dados vêm do modelo de rastreamento do Google Ads (keyword, device e network).' : 'Os gastos chegam pelo script do Google Ads; as vendas, pelo modelo de rastreamento.') + '</span></div>';
-    var tot = { spend: 0, revenue: 0, sales: 0, clicks: 0, checkouts: 0, views: 0, pending: 0 };
+    var tot = { spend: 0, revenue: 0, sales: 0, clicks: 0, checkouts: 0, views: 0, pending: 0, leads: 0 };
     rows.forEach(function (t) { Object.keys(tot).forEach(function (k) { tot[k] += Number(t[k] || 0); }); });
     var tc = calc(tot);
     var head, line, totRow;
     if (dim) {
-      head = '<th class="l">' + LV[lv][2] + '</th><th>Vendas</th><th>Faturamento</th><th>Pendentes</th><th>Visitas</th><th>ICs</th><th>Conv.</th>';
+      head = '<th class="l">' + LV[lv][2] + '</th><th>Leads</th><th>Vendas</th><th>Faturamento</th><th>Pendentes</th><th>Visitas</th><th>ICs</th><th>Conv.</th>';
       line = function (t) {
-        return '<td class="l nm">' + c(t.name) + '</td><td>' + int(t.sales) + '</td><td>' + money(t.revenue) + '</td><td>' + int(t.pending) + '</td><td>' + int(t.views) + '</td><td>' + int(t.checkouts) + '</td><td>' + (t.views ? num(100 * t.sales / t.views, 1) + '%' : 'N/A') + '</td>';
+        return '<td class="l nm">' + c(t.name) + '</td><td>' + int(t.leads) + '</td><td>' + int(t.sales) + '</td><td>' + money(t.revenue) + '</td><td>' + int(t.pending) + '</td><td>' + int(t.views) + '</td><td>' + int(t.checkouts) + '</td><td>' + (t.views ? num(100 * t.sales / t.views, 1) + '%' : 'N/A') + '</td>';
       };
-      totRow = '<td class="l">' + rows.length + ' ' + LV[lv][1] + '</td><td>' + int(tot.sales) + '</td><td>' + money(tot.revenue) + '</td><td>' + int(tot.pending) + '</td><td>' + int(tot.views) + '</td><td>' + int(tot.checkouts) + '</td><td>' + (tot.views ? num(100 * tot.sales / tot.views, 1) + '%' : 'N/A') + '</td>';
+      totRow = '<td class="l">' + rows.length + ' ' + LV[lv][1] + '</td><td>' + int(tot.leads) + '</td><td>' + int(tot.sales) + '</td><td>' + money(tot.revenue) + '</td><td>' + int(tot.pending) + '</td><td>' + int(tot.views) + '</td><td>' + int(tot.checkouts) + '</td><td>' + (tot.views ? num(100 * tot.sales / tot.views, 1) + '%' : 'N/A') + '</td>';
     } else {
-      head = '<th class="l">' + LV[lv][2] + '</th><th>Vendas</th><th>CPA</th><th>Gastos</th><th>Faturamento</th><th>Lucro</th><th>ROAS</th><th>Cliques</th><th>CPC</th><th>Conv.</th><th>ICs</th>';
+      head = '<th class="l">' + LV[lv][2] + '</th><th>Leads</th><th>Custo/lead</th><th>Vendas</th><th>CPA</th><th>Gastos</th><th>Faturamento</th><th>Lucro</th><th>ROAS</th><th>Cliques</th><th>CPC</th><th>Conv.</th><th>ICs</th>';
       line = function (t) {
         var k = t._c;
-        return '<td class="l nm">' + c(t.name || t.id) + '<small>' + (t.parent ? c(t.parent) + ' · ' : '') + '#' + c(t.id) + '</small></td><td>' + int(t.sales) + '</td><td>' + (k.cpa ? money(k.cpa) : 'N/A') + '</td><td>' + money(t.spend) + '</td><td>' + money(t.revenue) + '</td><td class="' + (k.profit < 0 ? 'neg' : k.profit > 0 ? 'pos' : '') + '">' + money(k.profit) + '</td><td class="' + cls(k.roas) + '">' + num(k.roas) + '</td><td>' + int(t.clicks) + '</td><td>' + (t.clicks ? money(t.spend / t.clicks) : 'N/A') + '</td><td>' + (t.clicks ? num(100 * t.sales / t.clicks, 1) + '%' : 'N/A') + '</td><td>' + int(t.checkouts) + '</td>';
+        return '<td class="l nm">' + c(t.name || t.id) + '<small>' + (t.parent ? c(t.parent) + ' · ' : '') + '#' + c(t.id) + '</small></td><td>' + int(t.leads) + '</td><td>' + (t.leads && t.spend ? money(t.spend / t.leads) : 'N/A') + '</td><td>' + int(t.sales) + '</td><td>' + (k.cpa ? money(k.cpa) : 'N/A') + '</td><td>' + money(t.spend) + '</td><td>' + money(t.revenue) + '</td><td class="' + (k.profit < 0 ? 'neg' : k.profit > 0 ? 'pos' : '') + '">' + money(k.profit) + '</td><td class="' + cls(k.roas) + '">' + num(k.roas) + '</td><td>' + int(t.clicks) + '</td><td>' + (t.clicks ? money(t.spend / t.clicks) : 'N/A') + '</td><td>' + (t.clicks ? num(100 * t.sales / t.clicks, 1) + '%' : 'N/A') + '</td><td>' + int(t.checkouts) + '</td>';
       };
-      totRow = '<td class="l">' + rows.length + ' ' + LV[lv][1] + '</td><td>' + int(tot.sales) + '</td><td>' + (tc.cpa ? money(tc.cpa) : 'N/A') + '</td><td>' + money(tot.spend) + '</td><td>' + money(tot.revenue) + '</td><td class="' + (tc.profit < 0 ? 'neg' : 'pos') + '">' + money(tc.profit) + '</td><td class="' + cls(tc.roas) + '">' + num(tc.roas) + '</td><td>' + int(tot.clicks) + '</td><td>' + (tot.clicks ? money(tot.spend / tot.clicks) : 'N/A') + '</td><td>' + (tot.clicks ? num(100 * tot.sales / tot.clicks, 1) + '%' : 'N/A') + '</td><td>' + int(tot.checkouts) + '</td>';
+      totRow = '<td class="l">' + rows.length + ' ' + LV[lv][1] + '</td><td>' + int(tot.leads) + '</td><td>' + (tot.leads && tot.spend ? money(tot.spend / tot.leads) : 'N/A') + '</td><td>' + int(tot.sales) + '</td><td>' + (tc.cpa ? money(tc.cpa) : 'N/A') + '</td><td>' + money(tot.spend) + '</td><td>' + money(tot.revenue) + '</td><td class="' + (tc.profit < 0 ? 'neg' : 'pos') + '">' + money(tc.profit) + '</td><td class="' + cls(tc.roas) + '">' + num(tc.roas) + '</td><td>' + int(tot.clicks) + '</td><td>' + (tot.clicks ? money(tot.spend / tot.clicks) : 'N/A') + '</td><td>' + (tot.clicks ? num(100 * tot.sales / tot.clicks, 1) + '%' : 'N/A') + '</td><td>' + int(tot.checkouts) + '</td>';
     }
-    var cols = dim ? 7 : 11;
+    var cols = dim ? 8 : 13;
     $('#gTable').innerHTML = '<thead><tr>' + head + '</tr></thead><tbody>' +
       (rows.length ? '<tr class="tot">' + totRow + '</tr>' + rows.map(function (t) { return '<tr>' + line(t) + '</tr>'; }).join('') : '<tr><td colspan="' + cols + '">' + empty + '</td></tr>') + '</tbody>';
     $('#gList').innerHTML = rows.length ? rows.map(function (t) {
       var k = t._c;
       var grid = dim
-        ? '<div><span>Faturamento</span><b>' + money(t.revenue) + '</b></div><div><span>Vendas</span><b>' + int(t.sales) + '</b></div><div><span>Pendentes</span><b>' + int(t.pending) + '</b></div><div><span>Visitas</span><b>' + int(t.views) + '</b></div><div><span>ICs</span><b>' + int(t.checkouts) + '</b></div><div><span>Conv.</span><b>' + (t.views ? num(100 * t.sales / t.views, 1) + '%' : 'N/A') + '</b></div>'
-        : '<div><span>Gastos</span><b>' + money(t.spend) + '</b></div><div><span>Faturamento</span><b>' + money(t.revenue) + '</b></div><div><span>Vendas</span><b>' + int(t.sales) + '</b></div><div><span>Lucro</span><b class="' + (k.profit > 0 ? 'pos' : k.profit < 0 ? 'neg' : '') + '">' + money(k.profit) + '</b></div><div><span>CPA</span><b>' + (k.cpa ? money(k.cpa) : 'N/A') + '</b></div><div><span>Cliques</span><b>' + int(t.clicks) + '</b></div>';
+        ? '<div><span>Leads</span><b>' + int(t.leads) + '</b></div><div><span>Faturamento</span><b>' + money(t.revenue) + '</b></div><div><span>Vendas</span><b>' + int(t.sales) + '</b></div><div><span>Pendentes</span><b>' + int(t.pending) + '</b></div><div><span>Visitas</span><b>' + int(t.views) + '</b></div><div><span>ICs</span><b>' + int(t.checkouts) + '</b></div><div><span>Conv.</span><b>' + (t.views ? num(100 * t.sales / t.views, 1) + '%' : 'N/A') + '</b></div>'
+        : '<div><span>Gastos</span><b>' + money(t.spend) + '</b></div><div><span>Leads</span><b>' + int(t.leads) + '</b></div><div><span>Custo/lead</span><b>' + (t.leads && t.spend ? money(t.spend / t.leads) : 'N/A') + '</b></div><div><span>Faturamento</span><b>' + money(t.revenue) + '</b></div><div><span>Vendas</span><b>' + int(t.sales) + '</b></div><div><span>Lucro</span><b class="' + (k.profit > 0 ? 'pos' : k.profit < 0 ? 'neg' : '') + '">' + money(k.profit) + '</b></div><div><span>CPA</span><b>' + (k.cpa ? money(k.cpa) : 'N/A') + '</b></div><div><span>Cliques</span><b>' + int(t.clicks) + '</b></div>';
       return '<div class="mc"><div class="mc-h"><div class="nm"><b>' + c(t.name || t.id) + '</b><small>' + (dim ? '' : (t.parent ? c(t.parent) + ' · ' : '') + '#' + c(t.id)) + '</small></div>' +
         (dim ? '' : '<div class="ro"><b class="' + cls(k.roas) + '">' + num(k.roas) + '</b><small>ROAS</small></div>') + '</div><div class="mc-g">' + grid + '</div></div>';
     }).join('') : '<div class="card">' + empty + '</div>';
