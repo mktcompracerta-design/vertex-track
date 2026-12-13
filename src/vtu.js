@@ -5,7 +5,7 @@
   if (!V) return;
   var $ = function (q) { return document.querySelector(q); };
   var $$ = function (q) { return Array.prototype.slice.call(document.querySelectorAll(q)); };
-  var c = V.c, resetToken = null, landed = false;
+  var c = V.c, resetToken = null;
 
   function mode(id) {
     $$('#vLogin .lgm').forEach(function (f) { f.classList.toggle('hide', f.id !== id); });
@@ -136,11 +136,14 @@
       $('#uName').textContent = nm.charAt(0).toUpperCase() + nm.slice(1);
       $('#uAv').textContent = nm.charAt(0).toUpperCase();
       paint(m.role);
-      if (m.role === 'admin' && !landed && V.n.page === 'pResumo') { landed = true; V.b('pAdmin'); }
+      if (m.role === 'admin' && !ADMIN_PAGES[V.n.page]) V.b('pAdmin');
+      else if (m.role !== 'admin' && ADMIN_PAGES[V.n.page]) V.b('pResumo');
     }).catch(function () {});
   }
+  var ADMIN_PAGES = { pAdmin: 1, pUsers: 1 };
   function paint(role) {
     var adm = role === 'admin';
+    document.body.classList.toggle('is-admin', adm);
     $('#uRole').textContent = adm ? 'Administrador' : role ? 'Usuário' : '—';
     $$('.adm').forEach(function (b) { b.classList.toggle('hide', !adm); });
   }
