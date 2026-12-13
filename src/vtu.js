@@ -5,7 +5,7 @@
   if (!V) return;
   var $ = function (q) { return document.querySelector(q); };
   var $$ = function (q) { return Array.prototype.slice.call(document.querySelectorAll(q)); };
-  var c = V.c, resetToken = null;
+  var c = V.c, resetToken = null, landed = false;
 
   function mode(id) {
     $$('#vLogin .lgm').forEach(function (f) { f.classList.toggle('hide', f.id !== id); });
@@ -136,6 +136,7 @@
       $('#uName').textContent = nm.charAt(0).toUpperCase() + nm.slice(1);
       $('#uAv').textContent = nm.charAt(0).toUpperCase();
       paint(m.role);
+      if (m.role === 'admin' && !landed && V.n.page === 'pResumo') { landed = true; V.b('pAdmin'); }
     }).catch(function () {});
   }
   function paint(role) {
@@ -145,6 +146,7 @@
   }
 
   /* ---------- página Usuários (administrador) ---------- */
+  var PLANS = ['Gratuito', 'Básico', 'Pro', 'Agência'];
   var ST = { pending: ['Aguardando', 'pending'], approved: ['Liberado', 'approved'], blocked: ['Bloqueado', 'refunded'] };
   function when(t) { return t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'; }
   function show() {
@@ -167,9 +169,11 @@
           if (x.status !== 'approved') b.push('<button class="btn sm" data-u="' + c(x.email) + '" data-s="approved">Aprovar</button>');
           if (x.status !== 'blocked') b.push('<button class="btn sm ghost" data-u="' + c(x.email) + '" data-s="blocked">Bloquear</button>');
           b.push('<button class="btn sm ghost" data-u="' + c(x.email) + '" data-r="' + (x.role === 'admin' ? 'user' : 'admin') + '">' + (x.role === 'admin' ? 'Tirar admin' : 'Tornar admin') + '</button>');
+          var plan = '<div class="uplan"><select data-plan="' + c(x.email) + '">' + PLANS.map(function (pl) { return '<option' + (pl === (x.plan || 'Gratuito') ? ' selected' : '') + '>' + pl + '</option>'; }).join('') + (PLANS.indexOf(x.plan) < 0 && x.plan ? '<option selected>' + c(x.plan) + '</option>' : '') + '</select>' +
+            '<input data-price="' + c(x.email) + '" inputmode="decimal" value="' + (Number(x.price) || 0).toFixed(2).replace('.', ',') + '" aria-label="Valor mensal"><button class="btn sm" data-save="' + c(x.email) + '">Salvar plano</button></div>';
           return '<div class="urow"><div class="ui"><b>' + c(x.name || x.email.split('@')[0]) + (x.role === 'admin' ? ' <span class="chip approved">Admin</span>' : '') + '</b><small>' + c(x.email) +
             ' · cadastro ' + when(x.created_at) + ' · último acesso ' + when(x.last_login) + '</small></div>' +
-            '<span class="chip ' + st[1] + '">' + st[0] + '</span><div class="ua">' + b.join('') + '</div></div>';
+            '<span class="chip ' + st[1] + '">' + st[0] + '</span><div class="ua">' + b.join('') + '</div>' + plan + '</div>';
         }).join('') + '</div>' +
         '<div class="card" style="margin-top:14px"><h3 style="margin:0 0 4px">Dono de cada projeto</h3><p class="muted" style="margin:0 0 12px">Cada usuário vê só os projetos dele. O administrador vê todos.</p>' +
         '<div class="ulist">' + ps.map(function (p) {
@@ -182,6 +186,14 @@
           if (bt.dataset.r) body.role = bt.dataset.r;
           bt.disabled = true;
           V.u('user_set', {}, body).then(function () { V.d('Usuário atualizado'); show(); }).catch(function (e) { bt.disabled = false; V.d(e.message); });
+        };
+      });
+      $$('#usBox [data-save]').forEach(function (bt) {
+        bt.onclick = function () {
+          var em = bt.dataset.save, pl = $('#usBox [data-plan="' + em + '"]').value, pr = Number(String($('#usBox [data-price="' + em + '"]').value).replace(/\./g, '').replace(',', '.'));
+          if (!Number.isFinite(pr) || pr < 0) return V.d('Valor inválido');
+          bt.disabled = true;
+          V.u('user_set', {}, { email: em, plan: pl, price: pr }).then(function () { V.d('Plano salvo'); show(); }).catch(function (e) { bt.disabled = false; V.d(e.message); });
         };
       });
       $$('#usBox [data-own]').forEach(function (sl) {
