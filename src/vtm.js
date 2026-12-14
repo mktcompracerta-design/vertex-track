@@ -26,7 +26,7 @@
     var box = $('#mConn');
     if (!box) return;
     var h = '<div style="margin-top:12px"><button class="btn sm" id="mLink"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12z"/></svg>Adicionar perfil do Facebook</button>'
-      + ' <button class="btn sm ghost" id="mRef">Atualizar</button></div><div id="mLinkBox">' + linkHtml + '</div>';
+      + ' <button class="btn sm ghost" id="mRef">Atualizar</button> <button class="btn sm ghost" id="mSync">Sincronizar gastos agora</button></div><div id="mLinkBox">' + linkHtml + '</div>';
     if (d && d.configured === false) h += '<div class="alert" style="margin-top:12px"><div><b>App da Meta ainda não configurado</b><p>Falta configurar o app da Vertex Track na Meta (META_APP_ID e META_APP_SECRET na Vercel).</p></div></div>';
     (d && d.profiles || []).forEach(function (p) {
       h += '<div class="list-i" style="display:block"><div style="display:flex;align-items:center;gap:10px"><div class="nm"><b>' + c(p.name || p.fb_user_id) + '</b><small>Perfil do Facebook · ' + (p.accounts || []).length + ' contas' + until(p.expires_at) + '</small></div>'
@@ -51,9 +51,19 @@
   }
 
   document.addEventListener('click', function (ev) {
-    var t = ev.target.closest && ev.target.closest('#mLink,#mRef,#mCopy,[data-mtog],[data-mdel]');
+    var t = ev.target.closest && ev.target.closest('#mLink,#mRef,#mSync,#mCopy,[data-mtog],[data-mdel]');
     if (!t) return;
     if (t.id === 'mRef') return load();
+    if (t.id === 'mSync') {
+      t.disabled = true; t.textContent = 'Sincronizando…';
+      api('sync').then(function (d) {
+        var r = d.result || [], err = r.filter(function (x) { return x.error; });
+        var n = r.reduce(function (a, x) { return a + (x.rows || 0); }, 0);
+        V.d(err.length ? 'Erro: ' + err[0].error : n + ' linhas de gastos atualizadas');
+        if (V.K) V.K();
+      }).catch(function (e) { V.d(e.message); }).then(function () { t.disabled = false; t.textContent = 'Sincronizar gastos agora'; });
+      return;
+    }
     if (t.id === 'mLink') {
       t.disabled = true;
       api('link').then(function (d) {
@@ -74,7 +84,7 @@
       var on = !t.classList.contains('on');
       t.classList.toggle('on', on);
       api('toggle', { account_id: t.dataset.mtog, profile_id: Number(t.dataset.mprof), name: t.dataset.mname, on: on })
-        .then(function () { V.d(on ? 'Conta ativada: os gastos começam a aparecer na próxima sincronização' : 'Conta desativada'); if (V.K) V.K(); })
+        .then(function (d) { var s = d.sync || {}; V.d(!on ? 'Conta desativada' : s.error ? 'Conta ativada, mas o Meta recusou puxar os gastos: ' + s.error : 'Conta ativada · ' + (s.rows || 0) + ' linhas de gastos dos últimos 30 dias'); if (V.K) V.K(); })
         .catch(function (e) { t.classList.toggle('on', !on); V.d(e.message); });
       return;
     }

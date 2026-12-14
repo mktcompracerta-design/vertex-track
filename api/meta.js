@@ -3,6 +3,7 @@
 // Variáveis na Vercel: META_APP_ID, META_APP_SECRET e, se o app usar "Login do Facebook para Empresas", META_LOGIN_CONFIG_ID.
 const crypto = require('node:crypto');
 const { db, q, body, checkAuth, GRAPH } = require('./_lib/core');
+const { syncInsights } = require('./_lib/meta-sync');
 
 const APP_ID = process.env.META_APP_ID || '';
 const APP_SECRET = process.env.META_APP_SECRET || '';
@@ -150,7 +151,14 @@ module.exports = async (req, res) => {
         method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
         body: { project_id: pid, account_id: acc, name: String(b.name || acc).slice(0, 120), access_token: pr[0].access_token, platform: 'meta', profile_id: pr[0].id },
       });
-      return res.status(200).json({ ok: true });
+      // puxa os gastos na hora (últimos 30 dias), sem esperar a sincronização diária
+      let sync = null;
+      try { sync = (await syncInsights(pid, 30)).find((x) => String(x.account) === acc) || null; } catch (e) { sync = { error: e.message }; }
+      return res.status(200).json({ ok: true, sync });
+    }
+
+    if (a === 'sync') {
+      return res.status(200).json({ ok: true, result: await syncInsights(pid, Math.min(Number(req.query.days) || 7, 90)) });
     }
 
     if (a === 'del_profile') {
