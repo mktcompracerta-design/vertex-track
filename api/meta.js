@@ -157,6 +157,21 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, sync });
     }
 
+    if (a === 'diag') {
+      const [acc] = await db(`ad_accounts?project_id=eq.${q(pid)}&platform=eq.meta&select=account_id,access_token&limit=1`);
+      if (!acc) return res.status(200).json({ ok: true, error: 'sem conta' });
+      const ids = String(req.query.ids || '').replace(/[^0-9,]/g, '');
+      const out = {};
+      for (const [k, path, prm] of [
+        ['perms', 'me/permissions', {}],
+        ['status', '', { ids, fields: 'effective_status,daily_budget' }],
+      ]) {
+        const r = await fetch(`${G}/${path}?${new URLSearchParams({ ...prm, access_token: acc.access_token })}`);
+        out[k] = await r.json().catch(() => null);
+      }
+      return res.status(200).json({ ok: true, out });
+    }
+
     if (a === 'sync') {
       return res.status(200).json({ ok: true, result: await syncInsights(pid, Math.min(Number(req.query.days) || 7, 90)) });
     }
